@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<olap>
+    <cube reference="CovidSchema"/> <MDXMondrianQuery>
+        SELECT {[Measures].[Cas Confirmes]} ON COLUMNS FROM [CovidCube]
+    </MDXMondrianQuery>
+</olap>

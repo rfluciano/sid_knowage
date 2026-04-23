@@ -1,0 +1,141 @@
+services:
+  # 1. Base de données principale MySQL 8.0
+  knowagedb:
+    image: mysql:8.0
+    container_name: knowagedb
+    restart: unless-stopped
+    command: >
+      --default-authentication-plugin=mysql_native_password
+      --character-set-server=utf8mb4
+      --collation-server=utf8mb4_unicode_ci
+      --innodb-buffer-pool-size=512M
+      --max-connections=200
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: knowage_metadata
+      MYSQL_USER: ${MYSQL_USER:-knowage}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-knowage_pwd}
+    ports:
+      - "3306:3306"
+    volumes:
+      - knowage_db_data:/var/lib/mysql
+    networks:
+      - knowage-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-root}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # 2. Base de données CACHE MySQL 8.0
+  knowagecache:
+    image: mysql:8.0
+    container_name: knowagecache
+    restart: unless-stopped
+    command: >
+      --default-authentication-plugin=mysql_native_password
+      --character-set-server=utf8mb4
+      --collation-server=utf8mb4_unicode_ci
+      --innodb-buffer-pool-size=256M
+      --max-connections=100
+    environment:
+      MYSQL_ROOT_PASSWORD: ${CACHE_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: knowage_cache
+      MYSQL_USER: ${CACHE_USER:-knowagecache}
+      MYSQL_PASSWORD: ${CACHE_PASSWORD:-cache_pwd}
+    ports:
+      - "3307:3306"
+    volumes:
+      - knowage_cache_data:/var/lib/mysql
+    networks:
+      - knowage-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${CACHE_ROOT_PASSWORD:-root}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # 3. Solr
+  knowagesolr:
+    image: solr:8.11
+    container_name: knowagesolr
+    restart: unless-stopped
+    ports:
+      - "8983:8983"
+    volumes:
+      - knowage_solr_data:/var/solr
+    networks:
+      - knowage-network
+
+  # 4. Knowage Server avec MySQL
+  knowageserver:
+    image: knowagelabs/knowage-server-docker:8.1-SNAPSHOT
+    container_name: knowageserver
+    restart: unless-stopped
+    depends_on:
+      knowagedb:
+        condition: service_healthy
+      knowagecache:
+        condition: service_healthy
+      knowagesolr:
+        condition: service_started
+    environment:
+      # DB principale
+      DB_HOST: knowagedb
+      DB_PORT: 3306
+      DB_DB: knowage_metadata
+      DB_USER: ${MYSQL_USER:-knowage}
+      DB_PASS: ${MYSQL_PASSWORD:-knowage_pwd}
+      DB_TYPE: mysql
+      
+      # DB Cache
+      CACHE_DB_HOST: knowagecache
+      CACHE_DB_PORT: 3306
+      CACHE_DB_DB: knowage_cache
+      CACHE_DB_USER: ${CACHE_USER:-knowagecache}
+      CACHE_DB_PASS: ${CACHE_PASSWORD:-cache_pwd}
+      CACHE_DB_TYPE: mysql
+      
+      # Sécurité
+      HMAC_KEY: ${HMAC_KEY:-this-is-a-32-characters-hmac-key!!}
+      PASSWORD_ENCRYPTION_SECRET: ${PWD_ENC_SECRET:-secret-16-chars!!}
+      SENSIBLE_DATA_ENCRYPTION_SECRET: ${SENSIBLE_DATA_ENC_SECRET:-sensible-16-chars!!}
+      
+      # Config
+      WAIT_FOR_DB: "true"
+      WAIT_FOR_DB_TIMEOUT: 60
+      JAVA_OPTS: "-Xmx2g -Xms1g -XX:+UseG1GC -Djava.awt.headless=true"
+      
+    ports:
+      - "8080:8080"
+    volumes:
+      - knowage_server_data:/home/knowage
+    networks:
+      - knowage-network
+
+  # 5. Nginx (optionnel)
+  nginx:
+    image: nginx:stable-alpine
+    container_name: knowage-nginx
+    restart: unless-stopped
+    depends_on:
+      - knowageserver
+    ports:
+      - "80:8080"
+    networks:
+      - knowage-network
+
+volumes:
+  knowage_db_data:
+  knowage_cache_data:
+  knowage_solr_data:
+  knowage_server_data:
+
+networks:
+  knowage-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16

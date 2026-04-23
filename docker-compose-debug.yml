@@ -1,0 +1,93 @@
+services:
+  knowagedb:
+    image: mariadb:10.6
+    container_name: knowagedb
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: knowage_metadata
+      MYSQL_USER: knowage
+      MYSQL_PASSWORD: knowage_pwd
+    ports:
+      - "3306:3306"
+    volumes:
+      - knowage_db_data:/var/lib/mysql
+    networks:
+      - knowage-network
+
+  knowagecache:
+    image: mariadb:10.6
+    container_name: knowagecache
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: knowage_cache
+      MYSQL_USER: knowagecache
+      MYSQL_PASSWORD: cache_pwd
+    ports:
+      - "3307:3306"
+    volumes:
+      - knowage_cache_data:/var/lib/mysql
+    networks:
+      - knowage-network
+
+  knowagesolr:
+    image: solr:8.11
+    container_name: knowagesolr
+    restart: unless-stopped
+    ports:
+      - "8983:8983"
+    volumes:
+      - knowage_solr_data:/var/solr
+    networks:
+      - knowage-network
+
+  knowageserver:
+    image: knowagelabs/knowage-server-docker:9.0.0-SNAPSHOT
+
+    container_name: knowageserver
+    restart: unless-stopped
+    depends_on:
+      - knowagedb
+      - knowagecache
+      - knowagesolr
+    environment:
+      DB_HOST: knowagedb
+      DB_PORT: 3306
+      DB_DB: knowage_metadata
+      DB_USER: knowage
+      DB_PASS: knowage_pwd
+      DB_TYPE: mariadb
+      
+      CACHE_DB_HOST: knowagecache
+      CACHE_DB_PORT: 3306
+      CACHE_DB_DB: knowage_cache
+      CACHE_DB_USER: knowagecache
+      CACHE_DB_PASS: cache_pwd
+      CACHE_DB_TYPE: mariadb
+      
+      HMAC_KEY: this-is-a-32-characters-hmac-key!!
+      PASSWORD_ENCRYPTION_SECRET: secret-16-chars!!
+      SENSIBLE_DATA_ENCRYPTION_SECRET: sensible-16-chars!!
+      
+      WAIT_FOR_DB: "true"
+      WAIT_FOR_DB_TIMEOUT: 60
+      JAVA_OPTS: "-Xmx2g -Xms1g -XX:+UseG1GC -Djava.awt.headless=true"
+      
+    ports:
+      - "8080:8080"
+    volumes:
+      - knowage_server_data:/home/knowage
+    networks:
+      - knowage-network
+    # Pas de healthcheck strict pour le debug
+
+volumes:
+  knowage_db_data:
+  knowage_cache_data:
+  knowage_solr_data:
+  knowage_server_data:
+
+networks:
+  knowage-network:
+    driver: bridge

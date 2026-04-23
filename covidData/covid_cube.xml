@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Schema name="CovidSchema">
+  <Cube name="CovidCube">
+    <Table name="fact_covid" schema="public"/>
+    
+    <Dimension name="Geographie" foreignKey="id_geo">
+      <Hierarchy hasAll="true" allMemberName="Monde" primaryKey="id_geo">
+        <Table name="dim_pays" schema="public"/>
+        <Level name="Region" column="region_oms" uniqueMembers="true"/>
+        <Level name="Pays" column="nom_pays" uniqueMembers="true"/>
+      </Hierarchy>
+    </Dimension>
+
+    <Dimension name="Temps" foreignKey="id_temps">
+      <Hierarchy hasAll="true" allMemberName="Toutes les années" primaryKey="id_temps">
+        <Table name="dim_temps" schema="public"/>
+        <Level name="Annee" column="annee" uniqueMembers="true" levelType="TimeYears"/>
+        <Level name="Trimestre" column="trimestre" uniqueMembers="false" levelType="TimeQuarters"/>
+        <Level name="Mois" column="mois" uniqueMembers="false" levelType="TimeMonths"/>
+        <Level name="Jour" column="jour" uniqueMembers="true" levelType="TimeDays"/>
+      </Hierarchy>
+    </Dimension>
+
+    <Measure name="Cas Confirmes" column="confirme" aggregator="sum" formatString="#,###"/>
+    <Measure name="Deces" column="deces" aggregator="sum" formatString="#,###"/>
+    <Measure name="Gueris" column="gueris" aggregator="sum" formatString="#,###"/>
+    <Measure name="Nouveaux Cas" column="nouveaux_cas" aggregator="sum" formatString="#,###"/>
+  </Cube>
+</Schema>
